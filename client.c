@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/_pthread/_pthread_t.h>
 #include <sys/_types/_socklen_t.h>
 #include <unistd.h>
 #include <sys/socket.h>
@@ -11,18 +12,22 @@
 #include <errno.h>
 #include <pthread.h>
 #include <locale.h>
+#include <wchar.h>
 #include <wctype.h>
+//#include "ringBuf.h"
+#include "queue.h"
 #include "ui.h"
 
 #define SERVER_PORT 8008
 #define SERVER_IP "127.0.0.1"
 int cliSocket;
-pthread_mutex_t uiLock = PTHREAD_MUTEX_INITIALIZER;
+//pthread_mutex_t msgQueueLock = PTHREAD_MUTEX_INITIALIZER;
+//RINGBUF* msgQueue;
 
-typedef struct recvTheadArgs{
+typedef struct TheadArgs{
 	UI* myui;
 	int socketfd;
-}RecvThreadArgs;
+}ThreadArgs;
 
 
 void sendMessage(int socketfd, wint_t* msg){
@@ -76,7 +81,7 @@ void sendMsg_UTF8(int socketfd, char* msg){
 void sendCmd(int socketfd, char* cmd){
 	send(socketfd, cmd, 8, 0);
 }
-int recvLine(int socketfd, char* msg){
+int recvLine(int socketfd, char** msg){
 	char lenCh[4];
     long len = recv(socketfd, lenCh, 3, MSG_WAITALL);
     lenCh[len] = '\0';
@@ -91,22 +96,43 @@ int recvLine(int socketfd, char* msg){
             break;
         msgLen *= 10;
     }
-    len = recv(socketfd, msg, msgLen, MSG_WAITALL);
+    *msg = (char*)malloc(sizeof(char)*(msgLen+5));
+    len = recv(socketfd, *msg, msgLen, MSG_WAITALL);
     if(len <= 0) return -1;
-    msg[msgLen] = '\0';
-    return 1;
+    (*msg)[msgLen] = '\0';
+    return msgLen;
 }
-void *recvMessage(void* args){
-	RecvThreadArgs* recvArgs = (RecvThreadArgs*)args;
-	char msg[256];
+void *sendThread(void* args){
+	ThreadArgs* sendArgs = (ThreadArgs*) args;
 	while(1){
-		if(recvLine(recvArgs->socketfd, msg) < 0){
+
+		if(queueIsEmpty(sendArgs->myui->sendQueue) == 1)
+			continue;
+		wchar_t* msg = queuePop(sendArgs->myui->sendQueue);
+		sendMessage(sendArgs->socketfd, msg);
+		free(msg);
+	}
+	return NULL;
+}
+void *recvThread(void* args){
+	ThreadArgs* recvArgs = (ThreadArgs*)args;
+	char *msg;
+	while(1){
+		int msgLen = recvLine(recvArgs->socketfd, &msg);
+		if(msgLen < 0){
 			// connect shut down
 			break;
 		}
-		pthread_mutex_lock(&uiLock);
-		uiAddMessage(recvArgs->myui, msg);
-		pthread_mutex_unlock(&uiLock);
+		wchar_t* wMsg = (wchar_t*)malloc(sizeof(wchar_t)*(msgLen+1));
+		mbstowcs(wMsg, msg, msgLen+1);
+		//wMsg[wcslen(wMsg)] = L'\0';
+		queuePush(recvArgs->myui->recvQueue, wMsg); 
+		//pthread_mutex_lock(&msgQueueLock);
+		//uiAddMessage(recvArgs->myui, msg);// TODO: append message to buffer
+		//bufPush(msgQueue, wMsg);
+		//pthread_mutex_unlock(&msgQueueLock);
+		free(msg);
+		msg = NULL;
 	}
 	return NULL;
 }
@@ -223,20 +249,24 @@ int main(){
 	int socketfd = connectToServer(SERVER_IP, SERVER_PORT);
 	if(starter(socketfd) != 1) return 0;
 	UI* myui = initUI();
-	RecvThreadArgs* recvArgs = (RecvThreadArgs*)malloc(sizeof(RecvThreadArgs));
-	recvArgs->myui = myui;
-	recvArgs->socketfd = socketfd;
+	
+	ThreadArgs* threadArgs = (ThreadArgs*)malloc(sizeof(ThreadArgs));
+	threadArgs->myui = myui;
+	threadArgs->socketfd = socketfd;
 	pthread_t recvThreadId;
-	pthread_create(&recvThreadId, NULL, recvMessage, (void*)recvArgs);
-	int msgLen;
-	while(1){
+	pthread_create(&recvThreadId, NULL, recvThread, (void*)threadArgs);
+	pthread_t sendThreadId;
+	pthread_create(&sendThreadId, NULL, sendThread, (void*)threadArgs);
+	handleUI(myui);
+	//int msgLen;
+	/*while(1){
 		wint_t msg[300];
 		msgLen = inputText(myui, msg);
 		if(msgLen > 0){
 			sendMessage(socketfd, msg);
 		}
 		usleep(10000);
-	}
-	
+	}*/
+	destroyUI(myui);
 	return 0;
 }
