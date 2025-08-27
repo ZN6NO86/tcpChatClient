@@ -1,0 +1,6 @@
+gcc -std=c17 -Wall -Wextra \
+  -D_XOPEN_SOURCE=700 -DNCURSES_WIDECHAR=1 \
+  -I/usr/include/ncursesw \
+  client.c queue.c ui.c stack.c \
+  -o client_test \
+  -lncursesw -lpthread

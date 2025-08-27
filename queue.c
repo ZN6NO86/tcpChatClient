@@ -1,10 +1,13 @@
+#define _XOPEN_SOURCE 700
+#define _POSIX_C_SOURCE 200809L
 #include "queue.h"
+#include <bits/pthreadtypes.h>
 #include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/_pthread/_pthread_mutexattr_t.h>
-#include <sys/_pthread/_pthread_t.h>
+#include <pthread.h>
 #include <wchar.h>
+#include <wctype.h>
 #include <pthread.h>
 
 MSG_QUEUE* queueInit(int size){
@@ -16,7 +19,7 @@ MSG_QUEUE* queueInit(int size){
 	q->cnt = 0;
 	pthread_mutexattr_t attr;
 	pthread_mutexattr_init(&attr);
-	pthread_mutexattr_settype(&attr, PTHREAD_MUTEX_ERRORCHECK);
+	pthread_mutexattr_settype(&attr, PTHREAD_MUTEX_ERRORCHECK_NP);
 	pthread_mutex_init(&q->mtx, &attr);
 	pthread_mutexattr_destroy(&attr);
 	return q;
