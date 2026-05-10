@@ -21,8 +21,8 @@
 #include "queue.h"
 #include "ui.h"
 
-#define SERVER_PORT 8008
-#define SERVER_IP "198.13.50.125"
+#define SERVER_PORT 5000
+#define SERVER_IP "127.0.0.1"
 int cliSocket;
 static atomic_bool isRunning = true;
 //pthread_mutex_t msgQueueLock = PTHREAD_MUTEX_INITIALIZER;
