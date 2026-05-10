@@ -216,7 +216,7 @@ int starter(int socketfd){
 	//char msg[256];
 	//char cmd[10];
 	printf("[0]: Login\n");
-	printf("[1]: Sign in\n");
+	printf("[1]: Sign up\n");
 	int key;
 	scanf(" %d", &key);
 	Frame cmdFromServer;
